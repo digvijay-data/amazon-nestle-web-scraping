@@ -183,5 +183,5 @@ This project is intended for educational and portfolio purposes.
 
 **Digvijay Chauhan**
 
-**LinkedIn: [Connect with me](https://www.linkedin.com/in/your-linkedin-id)**
+**LinkedIn: [Digvijay Chauhan](www.linkedin.com/in/digvijaychauhan219)**
 **Portfolio / GitHub: [@digvijay-data](https://github.com/digvijay-data)**
