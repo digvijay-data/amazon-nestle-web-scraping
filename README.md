@@ -183,4 +183,5 @@ This project is intended for educational and portfolio purposes.
 
 **Digvijay Chauhan**
 
-**AI and ML Enthusiast**
+**LinkedIn: [Connect with me](https://www.linkedin.com/in/your-linkedin-id)**
+**Portfolio / GitHub: [@digvijay-data](https://github.com/digvijay-data)**
