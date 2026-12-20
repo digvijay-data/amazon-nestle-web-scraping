@@ -1,187 +1,154 @@
-# 🛒 Amazon Nestlé Products Web Scraping & Data Analysis
+# 🛒 Amazon Nestlé Products: Web Scraping & Data Analysis
 
-## 📌 Project Overview
+**Scrapes Nestlé product listings from Amazon India search results, cleans and categorises them, and explores prices, ratings and brands in an interactive Streamlit dashboard.**
 
-This project is an end-to-end **Web Scraping and Data Analysis** application built using Python. It scrapes Nestlé food product information from Amazon India, cleans the collected data, performs Exploratory Data Analysis (EDA), and presents insights through visualizations and an interactive Streamlit dashboard.
+An end-to-end data pipeline: polite fetching → HTML parsing → cleaning and enrichment → analysis → dashboard. The parser, cleaner and analysis are tested on saved HTML and on the real July 2026 snapshot, so the project runs and is verifiable without hitting Amazon.
 
-The project demonstrates the complete data pipeline from data collection to visualization and serves as a strong portfolio project for aspiring Data Analysts and Data Scientists.
+![Tests](https://img.shields.io/badge/tests-33%20passing-brightgreen) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![BeautifulSoup](https://img.shields.io/badge/scraping-requests%20%2B%20BeautifulSoup-4B8BBE) ![pandas](https://img.shields.io/badge/data-pandas-150458) ![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
----
+[Problem](#the-problem) · [Solution](#how-it-works) · [Tech stack](#tech-stack) · [Results](#results--insights) · [Data quality fixes](#data-quality-fixes) · [Architecture](#architecture) · [Run it](#quick-start)
 
-## 🚀 Features
+![Dashboard: listings by category and top brands](docs/images/dashboard_categories.png)
 
-- Scrapes Nestlé product data from Amazon India
-- Extracts Product Name, Price, and Rating
-- Cleans and preprocesses scraped data
-- Stores data in CSV format
-- Performs Exploratory Data Analysis (EDA)
-- Displays summary statistics
-- Generates informative visualizations
-- Interactive dashboard built with Streamlit
+<details>
+<summary>▶️ <b>Watch a short demo</b> (categories → price & rating → value picks → search "kitkat")</summary>
+
+![Animated demo](docs/images/demo.gif)
+
+</details>
 
 ---
 
-## 🛠️ Technologies Used
+## The problem
 
-- Python
-- BeautifulSoup
-- Requests
-- Pandas
-- Matplotlib
-- Streamlit
+Brand, category and pricing teams (and sellers) want to know how a company's products actually appear on a marketplace: which categories dominate search, at what prices, how they are rated, and how many listings are from resellers or hampers rather than the brand itself. Amazon doesn't offer this as a download, so the data has to be collected from public search pages and cleaned before it can be trusted.
 
----
+## How it works
 
-## 📂 Project Structure
+1. **Fetch** (`nestle_scraper/fetch.py`): a `requests` session with a browser-like header, HTTP retry with back-off, a 3-second delay between pages, and detection of Amazon's robot-check page.
+2. **Parse** (`parser.py`): BeautifulSoup extracts ASIN, product title, brand line, current price (not the struck-through MRP), rating, review count, sponsored flag and product URL from each result.
+3. **Clean & enrich** (`clean.py`): ₹ prices to numbers, ratings to 0-5 with *missing kept as missing*, duplicate listings removed, every listing mapped to a **brand** and one of 10 **categories** (Pet care, Infant & toddler nutrition, Coffee & beverages, Noodles & cooking, Chocolate & confectionery, Health science, Dairy & whiteners, Gift hampers, Other brands / resellers, Nestlé unspecified), and a price band.
+4. **Analyse** (`analysis.py`): KPIs, category summary, price-rating correlation, best-value picks.
+5. **Explore** (`app.py`): Streamlit dashboard with category, price, rating and text filters, four tabs and a CSV download.
+
+## Tech stack
+
+| Layer | Tools |
+|---|---|
+| Scraping | requests (retry/back-off), BeautifulSoup 4 |
+| Data | pandas, NumPy |
+| Visuals | Streamlit, Altair (interactive), matplotlib (README charts) |
+| Quality | pytest (33 tests: parser on fixture HTML, cleaning, analysis, Streamlit `AppTest`), ruff, GitHub Actions |
+
+## Results & insights
+
+From the July 2026 snapshot of 5 search pages for "nestle food": **234 scraped rows → 189 unique listings, 29 brands, median price ₹580, average rating 4.38★ (77% of listings rated).**
+
+![Categories](docs/images/categories.png)
+
+| Category | Listings | Median price | Avg rating |
+|---|---|---|---|
+| Pet care (Purina, Supercoat, Friskies...) | 57 | ₹918 | 4.41 |
+| Nestlé, product not named in the listing | 29 | ₹479 | 4.40 |
+| Infant & toddler nutrition (Cerelac, NAN, Lactogen...) | 28 | ₹388 | 4.38 |
+| Other brands / resellers | 21 | ₹311 | 4.30 |
+| Chocolate & confectionery (KitKat, Quality Street...) | 19 | ₹749 | 4.34 |
+| Coffee & beverages (Nescafé, Nesquik...) | 10 | ₹772 | 4.40 |
+| Noodles & cooking (Maggi) | 9 | ₹99 | 4.36 |
+| Gift hampers (resellers) | 6 | ₹504 | not rated |
+| Health science (Resource) | 6 | ₹1,081 | 4.32 |
+| Dairy & whiteners (Everyday, Milkmaid) | 4 | ₹131 | 4.35 |
+
+**What the data says**
+
+- **Pet care leads the search results**, not food for people: Purina alone is 42 of 189 listings, because large dry-food packs rank well for "nestle food".
+- **About 1 in 7 listings isn't really Nestlé**: other brands (Horlicks, Slurrp Farm, Prestige wafers...) and Valentine's gift hampers that use the Nestlé name. A brand team would want to watch these.
+- **Price doesn't buy a better rating**: Spearman correlation between price and rating is only +0.20; almost everything sits between 4.2★ and 4.6★ whatever the price.
+- **Maggi and dairy are the cheapest entry points** (median ₹99 and ₹131); health science and pet care are the premium end.
+
+![Price vs rating](docs/images/price_vs_rating.png)
+
+## Data quality fixes
+
+The first version of this project produced misleading numbers. Fixing them is part of the work:
+
+| Issue in v1 | Effect | Fix |
+|---|---|---|
+| Missing ratings were filled with **0** | Average rating shown as **3.26★** instead of 4.38★; 60 products looked terribly rated | Missing stays missing (`NaN`); "rated share" is reported separately |
+| Parser read only the first `<h2>`, which for many results is the **brand line** ("PURINA"), not the title | 123 of 189 listings have only a brand as their name, so "top products" charts showed "PURINA" many times | Parser now takes the longest heading as the title and the shorter one as the brand (tested on fixture HTML with both layouts) |
+| 34 exact duplicate rows (same product on several pages) | Inflated counts | De-duplicated by ASIN, or title + price for the old snapshot |
+| Price parsing removed every `.` | Would turn ₹12.50 into 1250 | Proper ₹ number parsing |
+
+![Rating fix: before and after](docs/images/rating_fix.png)
+
+> The committed snapshot was collected with v1, so 123 listings still have only a brand name; they are flagged with `title_is_brand_only` and excluded from "value picks". Running the scraper again with the fixed parser collects full titles, ASINs, review counts and URLs.
+
+## Screenshots
+
+| Price & rating | Value picks |
+|---|---|
+| ![Price](docs/images/dashboard_price_rating.png) | ![Value](docs/images/dashboard_value_picks.png) |
+| **Price vs rating** | **Search: "kitkat"** |
+| ![Scatter](docs/images/dashboard_price_vs_rating.png) | ![Search](docs/images/dashboard_search_kitkat.png) |
+
+## Architecture
+
+![Pipeline](docs/images/architecture.png)
+
+## Project structure
 
 ```text
-web-scrapping/
-│
-├── app.py
-├── scraper.py
-├── eda.py
-├── amazon_nestle_products.csv
-├── requirements.txt
-├── README.md
-├── .gitignore
-└── images/
-    ├── dashboard.png
-    ├── price_distribution.png
-    └── rating_distribution.png
+amazon-nestle-web-scraping/
+├── app.py                        # Streamlit dashboard
+├── nestle_scraper/
+│   ├── fetch.py                  # polite HTTP fetching
+│   ├── parser.py                 # HTML → records
+│   ├── clean.py                  # cleaning, de-duplication, brand/category, price bands
+│   ├── analysis.py               # KPIs and summaries
+│   └── pipeline.py               # CLI: scrape / clean
+├── data/
+│   ├── raw/amazon_nestle_products_2026-07.csv   # original snapshot, untouched
+│   └── processed/products_clean.csv             # cleaned, used by the dashboard
+├── scripts/make_charts.py        # README charts
+├── tests/                        # pytest + fixtures/search_page.html
+└── .github/workflows/ci.yml
 ```
 
----
-
-## 📊 Data Collected
-
-The scraper collects the following information:
-
-- Product Name
-- Product Price
-- Product Rating
-
----
-
-## 📈 Exploratory Data Analysis
-
-The project includes:
-
-- Dataset Preview
-- Dataset Information
-- Basic Statistics
-- Average Price
-- Average Rating
-- Highest & Lowest Price
-- Highest & Lowest Rating
-- Top 10 Most Expensive Products
-- Top 10 Highest Rated Products
-
----
-
-## 📷 Project Visualizations
-
-### Dashboard
-
-![Dashboard](images/dashboard.png)
-
-### Price Distribution
-
-![Price Distribution](images/price_distribution.png)
-
-### Rating Distribution
-
-![Rating Distribution](images/rating_distribution.png)
-
----
-
-## ▶️ Installation
-
-Clone the repository
+## Quick start
 
 ```bash
-git clone https://github.com/yourusername/amazon-nestle-web-scraping.git
-```
-
-Navigate to the project folder
-
-```bash
+git clone https://github.com/digvijay-data/amazon-nestle-web-scraping.git
 cd amazon-nestle-web-scraping
-```
-
-Install dependencies
-
-```bash
+python -m venv venv && source venv/bin/activate      # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+
+streamlit run app.py                                 # dashboard on the committed data
 ```
 
----
-
-## ▶️ Usage
-
-### Run the Web Scraper
+Re-clean the snapshot, or collect fresh data:
 
 ```bash
-python scraper.py
+python -m nestle_scraper.pipeline clean                    # raw snapshot → processed CSV
+python -m nestle_scraper.pipeline scrape --pages 5         # live scrape (see note below), then clean
+python scripts/make_charts.py                              # redraw README charts
 ```
 
-### Perform Data Analysis
+Tests: `pip install -r requirements-dev.txt && pytest -q`
 
-```bash
-python eda.py
-```
+**Deploy**: on [share.streamlit.io](https://share.streamlit.io) choose this repo and `app.py`; no secrets are needed.
 
-### Launch the Streamlit Dashboard
+## Responsible scraping
 
-```bash
-streamlit run app.py
-```
+This is a learning project. Scrape small amounts, keep the delay between requests, respect Amazon's terms of use and robots.txt, and don't republish the data commercially. If Amazon shows a robot check, the scraper stops with a clear error instead of retrying aggressively. For production use, Amazon's official Product Advertising API is the right source.
 
----
+## Future improvements
 
-## 📌 Output
+- Scheduled scrapes to track price changes over time.
+- Scrape product pages for pack size and compute price per 100 g.
+- Review text sentiment for top products.
 
-The scraper generates a cleaned dataset:
+## Author
 
-```
-amazon_nestle_products.csv
-```
+**Digvijay Chauhan** · [GitHub @digvijay-data](https://github.com/digvijay-data) · [LinkedIn](https://www.linkedin.com/in/digvijaychauhan219)
 
-The EDA module generates:
-
-- Price Distribution
-- Rating Distribution
-- Statistical Summary
-
-The Streamlit dashboard provides an interactive overview of the scraped data.
-
----
-
-## 🔮 Future Improvements
-
-- Scrape product reviews
-- Export data to Excel
-- Deploy Streamlit dashboard online
-- Add advanced search and filtering
-- Perform sentiment analysis on customer reviews
-- Schedule automatic daily scraping
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Feel free to fork this repository and submit a pull request.
-
----
-
-## 📜 License
-
-This project is intended for educational and portfolio purposes.
-
----
-
-# 👨‍💻 Author
-
-**Digvijay Chauhan**
-
-**LinkedIn: [Digvijay Chauhan](www.linkedin.com/in/digvijaychauhan219)**
-**Portfolio / GitHub: [@digvijay-data](https://github.com/digvijay-data)**
+Licensed under the [MIT License](LICENSE).
