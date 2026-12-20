@@ -62,3 +62,23 @@ fig.tight_layout()
 fig.savefig(OUT / "price_vs_rating.png", dpi=150)
 plt.close(fig)
 print("charts ->", OUT)
+
+# 4. Price per 100 g by category (listings whose pack size is in the title)
+from nestle_scraper.analysis import bulk_savings, unit_price_summary  # noqa: E402
+
+ups = unit_price_summary(df)
+ups = ups[ups["pack_unit"] == "g"].sort_values("median_per_100")
+fig, ax = plt.subplots(figsize=(10, 4.4))
+ax.barh(ups["category"], ups["median_per_100"], color=BLUE)
+for i, (v, n) in enumerate(zip(ups["median_per_100"], ups["listings"], strict=True)):
+    ax.text(v + 8, i, f"₹{v:,.0f}  (n={n})", va="center", fontsize=9)
+ax.set_xlabel("Median ₹ per 100 g")
+bulk = bulk_savings(df)
+note = "; ".join(f"{r.brand}: big pack {r.saving:.0%} cheaper per 100 g" for r in bulk.itertuples())
+ax.set_title("Price per 100 g by category (pack size parsed from the title)")
+if note:
+    fig.text(0.01, 0.01, note, fontsize=8.5, color="#555")
+fig.tight_layout(rect=(0, 0.04, 1, 1))
+fig.savefig(OUT / "price_per_100g.png", dpi=150)
+plt.close(fig)
+print("unit-price chart ->", OUT / "price_per_100g.png")

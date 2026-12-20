@@ -40,3 +40,36 @@ def test_streamlit_app_runs():
     at.sidebar.text_input[0].input("kitkat").run()
     assert not at.exception
     assert int(at.metric[0].value) < 30
+    assert len(at.tabs) == 5
+
+
+def test_brand_share_sums_to_listing_share():
+    from nestle_scraper.analysis import brand_share
+
+    b = brand_share(DF, n=100)
+    assert abs(b["share"].sum() - 1) < 0.01
+    assert b.index[0] == "Purina"
+
+
+def test_unit_prices_and_bulk_savings():
+    from nestle_scraper.analysis import bulk_savings, cheapest_per_100, unit_price_summary
+
+    ups = unit_price_summary(DF)
+    pet = ups[(ups["category"] == "Pet care") & (ups["pack_unit"] == "g")].iloc[0]
+    assert 20 < pet["median_per_100"] < 50
+    bulk = bulk_savings(DF)
+    supercoat = bulk[bulk["brand"] == "Purina Supercoat"].iloc[0]
+    assert supercoat["big_pack"] == 20000 and supercoat["saving"] > 0.3
+    # different products of one brand (KitKat bars vs drinks) are never compared
+    assert "KitKat" not in set(bulk["brand"])
+    cheap = cheapest_per_100(DF)
+    assert "Gift hampers" not in set(cheap["category"])
+
+
+def test_data_quality_report():
+    from nestle_scraper.analysis import data_quality
+
+    q = data_quality(DF)
+    assert q["listings"] == 189
+    assert 0.3 < q["full_title"] < 0.4
+    assert q["pack_size_known_of_full_titles"] > 0.85

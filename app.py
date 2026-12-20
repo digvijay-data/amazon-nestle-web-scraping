@@ -9,7 +9,17 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from nestle_scraper.analysis import category_summary, kpis, price_rating_correlation, value_picks
+from nestle_scraper.analysis import (
+    brand_share,
+    bulk_savings,
+    category_summary,
+    cheapest_per_100,
+    data_quality,
+    kpis,
+    price_rating_correlation,
+    unit_price_summary,
+    value_picks,
+)
 from nestle_scraper.clean import PRICE_LABELS
 
 DATA = Path(__file__).parent / "data" / "processed" / "products_clean.csv"
@@ -63,7 +73,8 @@ if view.empty:
     st.warning("No listings match these filters.")
     st.stop()
 
-tab_overview, tab_price, tab_value, tab_data = st.tabs(["Categories", "Price & rating", "Value picks", "Data"])
+tab_overview, tab_price, tab_unit, tab_value, tab_data = st.tabs(
+    ["Categories & brands", "Price & rating", "Price per 100 g", "Value picks", "Data quality & data"])
 
 with tab_overview:
     summary = category_summary(view).reset_index()
@@ -77,10 +88,13 @@ with tab_overview:
         )
         st.altair_chart(bars, use_container_width=True)
     with right:
-        st.subheader("Top brands")
-        brands = view["brand"].value_counts().head(10).rename_axis("brand").reset_index(name="listings")
+        st.subheader("Brand share of listings")
+        brands = brand_share(view).reset_index()
         st.altair_chart(alt.Chart(brands).mark_bar(color="#7a9cc6").encode(
-            x="listings:Q", y=alt.Y("brand:N", sort="-x", title=None), tooltip=["brand", "listings"]),
+            x=alt.X("share:Q", axis=alt.Axis(format="%"), title="Share of listings"),
+            y=alt.Y("brand:N", sort="-x", title=None),
+            tooltip=["brand", "listings", alt.Tooltip("share:Q", format=".0%"),
+                     alt.Tooltip("median_price:Q", format=",.0f", title="median ₹"), "avg_rating"]),
             use_container_width=True)
     st.dataframe(
         summary.rename(columns={"category": "Category", "listings": "Listings", "median_price": "Median ₹",
@@ -115,6 +129,39 @@ with tab_price:
         st.caption(f"Spearman correlation between price and rating: {corr:+.2f} "
                    f"({'weak' if abs(corr) < 0.3 else 'moderate'}). Ratings cluster at 4.2-4.6 at every price.")
 
+with tab_unit:
+    sized = view.dropna(subset=["price_per_100"])
+    st.caption(f"Pack size read from the title for {len(sized)} of {len(view)} listings "
+               "(brand-only titles from the first scraper version have no size). Prices per 100 g, "
+               "or per 100 ml for drinks.")
+    if sized.empty:
+        st.info("No listings with a pack size in this selection.")
+    else:
+        left, right = st.columns([3, 2])
+        with left:
+            st.subheader("Median ₹ per 100 g by category")
+            ups = unit_price_summary(sized)
+            ups["label"] = ups["category"] + ups["pack_unit"].map({"g": "", "ml": " (drinks, per 100 ml)"})
+            st.altair_chart(alt.Chart(ups).mark_bar(color=BLUE).encode(
+                x=alt.X("median_per_100:Q", title="Median ₹ per 100 g / 100 ml"),
+                y=alt.Y("label:N", sort="x", title=None, axis=alt.Axis(labelLimit=240)),
+                tooltip=["category", "pack_unit", "listings", "median_per_100", "min_per_100", "max_per_100"]),
+                use_container_width=True)
+        with right:
+            st.subheader("Bulk packs: same product, bigger pack")
+            bulk = bulk_savings(sized)
+            if bulk.empty:
+                st.info("No product is listed in two pack sizes in this selection.")
+            for row in bulk.itertuples():
+                st.metric(f"{row.brand}: {row.big_pack / 1000:g} kg vs {row.small_pack / 1000:g} kg",
+                          f"₹{row.big_per_100:,.1f} / 100 g", f"{-row.saving:.0%} per 100 g", delta_color="inverse")
+        st.subheader("Cheapest per 100 g in each category")
+        cheap = cheapest_per_100(sized)
+        st.dataframe(cheap[["category", "title", "price", "pack_amount", "pack_unit", "price_per_100"]].rename(
+            columns={"category": "Category", "title": "Product", "price": "Price ₹", "pack_amount": "Pack",
+                     "pack_unit": "Unit", "price_per_100": "₹ / 100"}),
+            hide_index=True, use_container_width=True)
+
 with tab_value:
     st.subheader("Best value: rated 4.3★+ and cheapest in their category")
     picks = value_picks(view)
@@ -126,8 +173,19 @@ with tab_value:
             hide_index=True, use_container_width=True)
 
 with tab_data:
+    q = data_quality(view)
+    st.subheader("How complete is the scraped data?")
+    d1, d2, d3, d4 = st.columns(4)
+    d1.metric("Full product title", f"{q['full_title']:.0%}")
+    d2.metric("Has a rating", f"{q['rated']:.0%}")
+    d3.metric("Pack size known", f"{q['pack_size_known']:.0%}",
+              help=f"{q['pack_size_known_of_full_titles']:.0%} of listings with a full title")
+    d4.metric("Hampers / resellers", q["hampers_and_resellers"])
+    st.caption("The first scraper version stored only the brand line as the title, so most listings have no "
+               "size. Re-running `python -m nestle_scraper.pipeline scrape` collects full titles and reviews.")
     st.subheader(f"{len(view)} listings")
-    st.dataframe(view[["title", "brand", "category", "price", "rating", "price_band"]],
+    st.dataframe(view[["title", "brand", "category", "price", "rating", "price_band", "pack_amount", "pack_unit",
+                       "price_per_100"]],
                  hide_index=True, use_container_width=True)
     st.download_button("📥 Download filtered CSV", view.to_csv(index=False).encode("utf-8"),
                        "nestle_amazon_filtered.csv", "text/csv")

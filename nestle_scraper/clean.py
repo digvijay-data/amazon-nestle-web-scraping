@@ -1,4 +1,4 @@
-"""Cleaning, de-duplication and enrichment (brand, category, price band)."""
+"""Cleaning, de-duplication and enrichment (brand, category, price band, pack size, price per 100 g)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import re
 
 import numpy as np
 import pandas as pd
+
+from nestle_scraper.pack import parse_pack, price_per_100
 
 # Brand keyword (lower case, matched at word start in brand/title) -> (brand, category)
 BRANDS = [
@@ -119,4 +121,10 @@ def clean_products(df: pd.DataFrame) -> pd.DataFrame:
     key = out["asin"].where(out["asin"].notna(), out["title"] + "|" + out["price"].astype(str))
     out = out.loc[~key.duplicated()].reset_index(drop=True)
     out["price_band"] = pd.cut(out["price"], PRICE_BANDS, labels=PRICE_LABELS, right=False).astype(str)
+    # Pack size from the title -> a fair comparison across pack sizes (₹ per 100 g or 100 ml)
+    packs = out["title"].map(parse_pack)
+    out["pack_amount"] = packs.str[0]
+    out["pack_unit"] = packs.str[1]
+    out["units_in_pack"] = packs.str[2]
+    out["price_per_100"] = [price_per_100(p, a) for p, a in zip(out["price"], out["pack_amount"], strict=True)]
     return out
