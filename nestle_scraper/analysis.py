@@ -39,4 +39,9 @@ def price_rating_correlation(df: pd.DataFrame) -> float | None:
     rated = df.dropna(subset=["rating"])
     if len(rated) < 3:
         return None
-    return round(float(rated["price"].corr(rated["rating"], method="spearman")), 3)
+    return round(spearman(rated["price"], rated["rating"]), 3)
+
+
+def spearman(x: pd.Series, y: pd.Series) -> float:
+    """Spearman rank correlation without SciPy (Pearson correlation of the ranks)."""
+    return float(x.rank().corr(y.rank()))

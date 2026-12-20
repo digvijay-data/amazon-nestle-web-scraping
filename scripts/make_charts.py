@@ -11,7 +11,7 @@ import pandas as pd  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from nestle_scraper.analysis import category_summary  # noqa: E402
+from nestle_scraper.analysis import category_summary, spearman  # noqa: E402
 
 OUT = ROOT / "docs" / "images"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -56,7 +56,7 @@ ax.scatter(rated["price"], rated["rating"], alpha=0.6, color=BLUE)
 ax.set_xscale("log")
 ax.set_xlabel("Price (₹, log scale)")
 ax.set_ylabel("Rating")
-corr = rated["price"].corr(rated["rating"], method="spearman")
+corr = spearman(rated["price"], rated["rating"])
 ax.set_title(f"Price vs rating: Spearman {corr:+.2f}, paying more barely moves the rating")
 fig.tight_layout()
 fig.savefig(OUT / "price_vs_rating.png", dpi=150)
